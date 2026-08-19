@@ -10,7 +10,7 @@ from openpyxl.utils.dataframe import dataframe_to_rows
 
 
 st.set_page_config(
-    page_title="品关约稿费用智能验收平台",
+    page_title="约稿平台",
     page_icon="✓",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -208,7 +208,7 @@ if "processed" not in st.session_state:
     st.session_state.processed = True
 
 with st.sidebar:
-    st.markdown("## 品关智能验收")
+    st.markdown("## 约稿平台")
     st.caption("POC · UI Demo v2")
     page = st.radio(
         "功能导航",
@@ -222,7 +222,7 @@ with st.sidebar:
 
 
 if page == "首页概览":
-    hero("品关约稿费用智能验收平台", "自动完成约稿资料整理、媒体信息匹配、费用计算及付款生成")
+    hero("约稿平台", "自动完成约稿资料整理、媒体信息匹配、费用计算及付款生成")
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("任务状态", "已完成", "本次文件 1 / 1")
     c2.metric("媒体数量", "128", "已完成匹配")
