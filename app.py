@@ -206,6 +206,12 @@ def cost_bar_chart(frame: pd.DataFrame, category: str, height: int = 330) -> Non
 
 if "processed" not in st.session_state:
     st.session_state.processed = True
+if "exception_data" not in st.session_state:
+    st.session_state.exception_data = EXCEPTIONS.assign(修正内容="")
+if "exception_editor_version" not in st.session_state:
+    st.session_state.exception_editor_version = 0
+if "exception_audit_message" not in st.session_state:
+    st.session_state.exception_audit_message = ""
 
 with st.sidebar:
     st.markdown("## 约稿平台")
@@ -295,29 +301,63 @@ elif page == "约稿资料":
     st.caption(f"当前显示 {len(filtered)} 条演示记录；完整任务共 256 条约稿数据。")
 
 elif page == "费用分析":
-    hero("费用分析", "从约稿类型、媒体和平台维度查看费用构成")
+    hero("费用分析", "从约稿类型和媒体维度查看费用构成")
     c1, c2, c3 = st.columns(3)
     c1.metric("总费用", "¥580,000")
     c2.metric("图文费用", "¥350,000", "60.3%")
     c3.metric("视频费用", "¥230,000", "39.7%")
-    left, right = st.columns(2)
-    with left:
-        st.subheader("TOP 媒体费用")
-        top = DETAILS.nlargest(5, "金额")[["媒体名称", "金额"]]
-        cost_bar_chart(top, "媒体名称")
-    with right:
-        st.subheader("平台费用分布")
-        platform_cost = DETAILS.groupby("发布平台", as_index=False)["金额"].sum()
-        cost_bar_chart(platform_cost, "发布平台")
+    st.subheader("TOP 媒体费用")
+    top = DETAILS.nlargest(5, "金额")[["媒体名称", "金额"]]
+    cost_bar_chart(top, "媒体名称")
 
 elif page == "异常提醒":
-    hero("数据校验提醒", "集中查看自动校验发现的待补充与待确认事项")
+    hero("数据校验提醒", "在线修正异常数据，并重新执行规则校对")
+    exception_data = st.session_state.exception_data
+    unresolved = exception_data[exception_data["状态"] != "已解决"]
     c1, c2, c3 = st.columns(3)
-    c1.metric("待处理事项", "3")
-    c2.metric("待补充", "1")
-    c3.metric("待确认", "2")
-    st.dataframe(EXCEPTIONS, use_container_width=True, hide_index=True)
-    st.warning("演示说明：异常项不会阻断已通过校验的数据生成付款文件。")
+    c1.metric("待处理事项", str(len(unresolved)))
+    c2.metric("待补充", str((exception_data["状态"] == "待补充").sum()))
+    c3.metric("待确认", str((exception_data["状态"] == "待确认").sum()))
+
+    st.subheader("异常数据在线处理")
+    st.caption("在“修正内容”中填写正确数据，可同步调整状态；点击重新校对后，系统将再次执行校验规则。")
+    edited_exceptions = st.data_editor(
+        exception_data,
+        use_container_width=True,
+        hide_index=True,
+        num_rows="fixed",
+        disabled=["媒体", "校验事项", "处理建议"],
+        key=f"exception-editor-{st.session_state.exception_editor_version}",
+        column_config={
+            "媒体": st.column_config.TextColumn("媒体", width="medium"),
+            "校验事项": st.column_config.TextColumn("校验事项", width="medium"),
+            "处理建议": st.column_config.TextColumn("处理建议", width="large"),
+            "修正内容": st.column_config.TextColumn("修正内容", width="large", help="填写补充或确认后的正确数据"),
+            "状态": st.column_config.SelectboxColumn(
+                "状态", options=["待补充", "待确认", "已解决"], required=True, width="small"
+            ),
+        },
+    )
+    st.session_state.exception_data = edited_exceptions.copy()
+
+    if st.button("重新校对", type="primary", use_container_width=True):
+        checked = edited_exceptions.copy()
+        original_status = dict(zip(EXCEPTIONS["媒体"], EXCEPTIONS["状态"]))
+        for row_index, row in checked.iterrows():
+            correction = str(row.get("修正内容", "") or "").strip()
+            checked.at[row_index, "状态"] = "已解决" if correction else original_status.get(row["媒体"], "待确认")
+        resolved_count = int((checked["状态"] == "已解决").sum())
+        st.session_state.exception_data = checked
+        st.session_state.exception_editor_version += 1
+        st.session_state.exception_audit_message = f"重新校对完成：{resolved_count} 项已通过，{len(checked) - resolved_count} 项仍需处理。"
+        st.rerun()
+
+    if st.session_state.exception_audit_message:
+        if len(unresolved) == 0:
+            st.success(st.session_state.exception_audit_message)
+        else:
+            st.info(st.session_state.exception_audit_message)
+    st.warning("演示说明：修正和重新校对为 UI 交互模拟；接入真实后台后将根据字段规则重新匹配和验证。")
 
 else:
     hero("文件输出", "下载处理结果文件或一次性打包全部结果")
